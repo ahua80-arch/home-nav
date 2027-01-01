@@ -1,10 +1,10 @@
 :root {
   --bg: #eef1f7;
-  --surface: rgba(255, 255, 255, 0.52);
+  --surface: rgba(255, 255, 255, 0.34);
   --surface-solid: #ffffff;
   --surface-2: #e6eaf2;
   --text: #171a23;
-  --muted: #68707f;
+  --muted: #4f5768;
   --border: rgba(255, 255, 255, 0.55);
   --accent: #2563eb;
   --accent-2: #7c3aed;
@@ -18,11 +18,11 @@
 }
 html[data-theme="dark"] {
   --bg: #0c0e14;
-  --surface: rgba(27, 31, 43, 0.46);
+  --surface: rgba(27, 31, 43, 0.3);
   --surface-solid: #1b1f2b;
   --surface-2: #262c3d;
   --text: #eceef5;
-  --muted: #98a1b3;
+  --muted: #b3bccf;
   --border: rgba(255, 255, 255, 0.16);
   --accent: #3b82f6;
   --accent-2: #a78bfa;
@@ -126,8 +126,8 @@ input:focus, select:focus, button:focus-visible {
 /* Glassmorphism: translucent fill, strong blur + saturation, bright edge. */
 .card, .login-card, #edit-panel, #search,
 input[type="text"], input[type="url"], input[type="password"], select, button {
-  backdrop-filter: blur(18px) saturate(170%);
-  -webkit-backdrop-filter: blur(18px) saturate(170%);
+  backdrop-filter: blur(22px) saturate(190%);
+  -webkit-backdrop-filter: blur(22px) saturate(190%);
 }
 .card, .login-card, #edit-panel {
   box-shadow:
