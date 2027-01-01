@@ -1,0 +1,23 @@
+name = "home-nav"
+main = "src/worker.js"
+compatibility_date = "2026-07-01"
+workers_dev = true
+
+[[rules]]
+type = "Text"
+globs = ["**/*.txt"]
+fallthrough = true
+
+[[durable_objects.bindings]]
+name = "NAV"
+class_name = "NavDO"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["NavDO"]
+
+# Required secrets (set via the deploy button, `wrangler secret put`,
+# or the Cloudflare dashboard):
+# LOGIN_PASSWORD - the single login password.
+# AUTH_SECRET    - long random string signing session cookies;
+#                  rotating it logs every browser out.

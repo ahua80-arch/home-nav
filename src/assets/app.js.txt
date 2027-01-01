@@ -1,0 +1,421 @@
+"use strict";
+
+// Theme: auto / light / dark, remembered per browser.
+const themeBtn = document.getElementById("theme-btn");
+function applyTheme(mode) {
+  const dark =
+    mode === "dark" ||
+    (mode === "auto" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+  themeBtn.textContent = mode === "auto" ? "跟随系统" : mode === "dark" ? "深色" : "浅色";
+  localStorage.setItem("home-nav-theme", mode);
+}
+let themeMode = localStorage.getItem("home-nav-theme") || "auto";
+applyTheme(themeMode);
+themeBtn.addEventListener("click", () => {
+  themeMode = themeMode === "auto" ? "light" : themeMode === "light" ? "dark" : "auto";
+  applyTheme(themeMode);
+});
+
+let state = { version: 0, groups: [], links: [] };
+let editing = false;
+let editingLinkId = null;
+
+const mainEl = document.getElementById("main");
+const searchEl = document.getElementById("search");
+const editPanel = document.getElementById("edit-panel");
+const editBtn = document.getElementById("edit-btn");
+const toastEl = document.getElementById("toast");
+let toastTimer = null;
+function toast(message, isError) {
+  toastEl.textContent = message;
+  toastEl.className = "show" + (isError ? " error" : "");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (toastEl.className = ""), isError ? 4200 : 1800);
+}
+
+function newId() {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+}
+
+const AVATAR_GRADIENTS = [
+  ["#2563eb", "#06b6d4"], ["#7c3aed", "#db2777"], ["#db2777", "#f97316"],
+  ["#dc2626", "#f59e0b"], ["#ea580c", "#eab308"], ["#16a34a", "#84cc16"],
+  ["#0d9488", "#22d3ee"], ["#0891b2", "#6366f1"], ["#4f46e5", "#a855f7"],
+  ["#9333ea", "#ec4899"],
+];
+function avatarGradient(name) {
+  let h = 0;
+  for (const ch of name) h = (h * 31 + ch.codePointAt(0)) >>> 0;
+  const [a, b] = AVATAR_GRADIENTS[h % AVATAR_GRADIENTS.length];
+  return `linear-gradient(135deg, ${a}, ${b})`;
+}
+
+function hostOf(url) {
+  try {
+    return new URL(url).host;
+  } catch {
+    return url;
+  }
+}
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function sortedLinks(list) {
+  return [...list].sort((a, b) => a.sort - b.sort);
+}
+
+function cardFor(link) {
+  const card = el(editing ? "div" : "a", "card" + (link.enabled ? "" : " disabled"));
+  if (!editing) {
+    card.href = link.url;
+    card.target = "_blank";
+    card.rel = "noopener noreferrer";
+  }
+  const avatar = el("div", "avatar", [...link.name][0].toUpperCase());
+  avatar.style.background = avatarGradient(link.name);
+  card.append(avatar);
+  const text = el("div", "card-text");
+  const nameRow = el("div", "card-name", link.name);
+  if (link.pinned) nameRow.append(el("span", "tag", "置顶"));
+  if (!link.enabled) nameRow.append(el("span", "tag", "已禁用"));
+  text.append(nameRow, el("div", "card-host", hostOf(link.url)));
+  card.append(text);
+  if (editing) {
+    const actions = el("div", "card-actions");
+    const mk = (label, title, fn, cls) => {
+      const b = el("button", cls || "", label);
+      b.type = "button";
+      b.title = title;
+      b.addEventListener("click", fn);
+      return b;
+    };
+    actions.append(
+      mk("↑", "上移", () => moveLink(link.id, -1)),
+      mk("↓", "下移", () => moveLink(link.id, 1)),
+      mk("编辑", "编辑", () => startEditLink(link)),
+      mk("删除", "删除", () => deleteLink(link), "danger"),
+    );
+    card.append(actions);
+  }
+  return card;
+}
+
+function section(title, links) {
+  const sec = el("section", "group");
+  const heading = el("h2");
+  heading.append(el("span", "", title), el("span", "count", String(links.length)));
+  sec.append(heading);
+  const grid = el("div", "grid");
+  for (const link of links) grid.append(cardFor(link));
+  sec.append(grid);
+  return sec;
+}
+
+const heroMeta = document.getElementById("hero-meta");
+function render() {
+  const now = new Date();
+  const dateText = now.toLocaleDateString("zh-CN", {
+    month: "long",
+    day: "numeric",
+    weekday: "long",
+  });
+  const enabledCount = state.links.filter((l) => l.enabled).length;
+  heroMeta.textContent = state.links.length
+    ? `${dateText} · ${enabledCount} 个站点`
+    : dateText;
+  mainEl.replaceChildren();
+  const query = searchEl.value.trim().toLowerCase();
+  const visible = state.links.filter((l) => editing || l.enabled);
+  if (query) {
+    const hits = sortedLinks(
+      visible.filter(
+        (l) =>
+          l.name.toLowerCase().includes(query) ||
+          hostOf(l.url).toLowerCase().includes(query),
+      ),
+    );
+    if (hits.length) mainEl.append(section("搜索结果", hits));
+    else mainEl.append(el("div", "empty", "没有匹配的站点"));
+    return;
+  }
+  if (!state.links.length) {
+    mainEl.append(
+      el("div", "empty", editing ? "还没有站点，在上方添加，或导入清单。" : "还没有站点，点「编辑」添加。"),
+    );
+    return;
+  }
+  const pinned = sortedLinks(visible.filter((l) => l.pinned));
+  if (pinned.length) mainEl.append(section("置顶", pinned));
+  for (const group of [...state.groups].sort((a, b) => a.sort - b.sort)) {
+    const links = sortedLinks(visible.filter((l) => !l.pinned && l.groupId === group.id));
+    if (links.length || editing) mainEl.append(section(group.name, links));
+  }
+  const ungrouped = sortedLinks(visible.filter((l) => !l.pinned && !l.groupId));
+  if (ungrouped.length) mainEl.append(section("未分组", ungrouped));
+  renderGroupOptions();
+  renderGroupRows();
+}
+
+// ---- persistence: whole-state save with optimistic version check ----
+async function save(message) {
+  try {
+    const res = await fetch("/api/state", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        baseVersion: state.version,
+        groups: state.groups,
+        links: state.links,
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 409) {
+      toast("清单已在别处修改，正在重新加载", true);
+      await load();
+      return false;
+    }
+    if (!res.ok) throw new Error(data.error || "保存失败");
+    state = data;
+    render();
+    toast(message || "已保存");
+    return true;
+  } catch (err) {
+    toast(err.message || "保存失败", true);
+    await load();
+    return false;
+  }
+}
+
+async function load() {
+  const res = await fetch("/api/state");
+  if (res.status === 401) {
+    location.reload();
+    return;
+  }
+  state = await res.json();
+  render();
+}
+
+// ---- link editing ----
+const linkName = document.getElementById("link-name");
+const linkUrl = document.getElementById("link-url");
+const linkGroup = document.getElementById("link-group");
+const linkPinned = document.getElementById("link-pinned");
+const linkEnabled = document.getElementById("link-enabled");
+const linkSaveBtn = document.getElementById("link-save");
+const linkCancelBtn = document.getElementById("link-cancel");
+
+function renderGroupOptions() {
+  const current = linkGroup.value;
+  linkGroup.replaceChildren();
+  const none = el("option", "", "未分组");
+  none.value = "";
+  linkGroup.append(none);
+  for (const g of [...state.groups].sort((a, b) => a.sort - b.sort)) {
+    const opt = el("option", "", g.name);
+    opt.value = g.id;
+    linkGroup.append(opt);
+  }
+  linkGroup.value = current;
+}
+
+function resetLinkForm() {
+  editingLinkId = null;
+  linkName.value = "";
+  linkUrl.value = "";
+  linkGroup.value = "";
+  linkPinned.checked = false;
+  linkEnabled.checked = true;
+  linkSaveBtn.textContent = "添加站点";
+  linkCancelBtn.style.display = "none";
+}
+
+function startEditLink(link) {
+  editingLinkId = link.id;
+  linkName.value = link.name;
+  linkUrl.value = link.url;
+  linkGroup.value = link.groupId || "";
+  linkPinned.checked = link.pinned;
+  linkEnabled.checked = link.enabled;
+  linkSaveBtn.textContent = "保存修改";
+  linkCancelBtn.style.display = "";
+  linkName.focus();
+  editPanel.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+linkCancelBtn.addEventListener("click", resetLinkForm);
+
+linkSaveBtn.addEventListener("click", async () => {
+  const name = linkName.value.trim();
+  let url = linkUrl.value.trim();
+  if (!name) return toast("站点名不能为空", true);
+  if (!url) return toast("站点地址不能为空", true);
+  if (!/^https?:\/\//i.test(url)) url = "https://" + url;
+  try {
+    new URL(url);
+  } catch {
+    return toast("站点地址不合法", true);
+  }
+  const fields = {
+    name,
+    url,
+    groupId: linkGroup.value || null,
+    pinned: linkPinned.checked,
+    enabled: linkEnabled.checked,
+  };
+  if (editingLinkId) {
+    const link = state.links.find((l) => l.id === editingLinkId);
+    if (link) Object.assign(link, fields);
+  } else {
+    state.links.push({ id: newId(), sort: state.links.length, ...fields });
+  }
+  if (await save(editingLinkId ? "站点已更新" : "站点已添加")) resetLinkForm();
+});
+
+function moveLink(id, delta) {
+  const ordered = sortedLinks(state.links);
+  const idx = ordered.findIndex((l) => l.id === id);
+  const swap = idx + delta;
+  if (idx < 0 || swap < 0 || swap >= ordered.length) return;
+  [ordered[idx], ordered[swap]] = [ordered[swap], ordered[idx]];
+  ordered.forEach((l, i) => (l.sort = i));
+  state.links = ordered;
+  save("顺序已保存");
+}
+
+function deleteLink(link) {
+  if (!confirm(`删除站点「${link.name}」？`)) return;
+  state.links = state.links.filter((l) => l.id !== link.id);
+  if (editingLinkId === link.id) resetLinkForm();
+  save("站点已删除");
+}
+
+// ---- group editing ----
+const groupName = document.getElementById("group-name");
+const groupRows = document.getElementById("group-rows");
+
+function renderGroupRows() {
+  if (!editing) return;
+  groupRows.replaceChildren();
+  const ordered = [...state.groups].sort((a, b) => a.sort - b.sort);
+  ordered.forEach((group, idx) => {
+    const row = el("div", "group-row");
+    const input = el("input");
+    input.type = "text";
+    input.value = group.name;
+    input.maxLength = 40;
+    const count = state.links.filter((l) => l.groupId === group.id).length;
+    const mk = (label, fn, cls) => {
+      const b = el("button", cls || "", label);
+      b.type = "button";
+      b.addEventListener("click", fn);
+      return b;
+    };
+    row.append(
+      input,
+      el("span", "count", `${count} 个站点`),
+      mk("改名", () => {
+        const name = input.value.trim();
+        if (!name) return toast("分组名不能为空", true);
+        group.name = name;
+        save("分组已改名");
+      }),
+      mk("↑", () => moveGroup(idx, -1)),
+      mk("↓", () => moveGroup(idx, 1)),
+      mk("删除", () => {
+        if (!confirm(`删除分组「${group.name}」？组内站点会移到未分组。`)) return;
+        state.links.forEach((l) => {
+          if (l.groupId === group.id) l.groupId = null;
+        });
+        state.groups = state.groups.filter((g) => g.id !== group.id);
+        save("分组已删除");
+      }, "danger"),
+    );
+    groupRows.append(row);
+  });
+}
+
+function moveGroup(idx, delta) {
+  const ordered = [...state.groups].sort((a, b) => a.sort - b.sort);
+  const swap = idx + delta;
+  if (swap < 0 || swap >= ordered.length) return;
+  [ordered[idx], ordered[swap]] = [ordered[swap], ordered[idx]];
+  ordered.forEach((g, i) => (g.sort = i));
+  state.groups = ordered;
+  save("分组顺序已保存");
+}
+
+document.getElementById("group-add").addEventListener("click", () => {
+  const name = groupName.value.trim();
+  if (!name) return toast("分组名不能为空", true);
+  state.groups.push({ id: newId(), name, sort: state.groups.length });
+  groupName.value = "";
+  save("分组已添加");
+});
+
+// ---- import / export ----
+document.getElementById("export-btn").addEventListener("click", () => {
+  const blob = new Blob(
+    [JSON.stringify({ groups: state.groups, links: state.links }, null, 2)],
+    { type: "application/json" },
+  );
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "主页导航.json";
+  a.click();
+  URL.revokeObjectURL(a.href);
+  toast("清单已导出");
+});
+
+const importFile = document.getElementById("import-file");
+document.getElementById("import-btn").addEventListener("click", () => importFile.click());
+importFile.addEventListener("change", async () => {
+  const file = importFile.files[0];
+  importFile.value = "";
+  if (!file) return;
+  let data;
+  try {
+    data = JSON.parse(await file.text());
+  } catch {
+    return toast("导入文件不是有效的 JSON", true);
+  }
+  if (!Array.isArray(data.groups) || !Array.isArray(data.links)) {
+    return toast("导入文件格式不正确（需要 groups 和 links）", true);
+  }
+  if (
+    !confirm(
+      `导入 ${data.links.length} 个站点、${data.groups.length} 个分组，并替换当前清单？`,
+    )
+  )
+    return;
+  state.groups = data.groups;
+  state.links = data.links;
+  await save("清单已导入");
+});
+
+// ---- header actions ----
+editBtn.addEventListener("click", () => {
+  editing = !editing;
+  editBtn.textContent = editing ? "完成" : "编辑";
+  editPanel.classList.toggle("open", editing);
+  if (!editing) resetLinkForm();
+  render();
+});
+document.getElementById("logout-btn").addEventListener("click", async () => {
+  await fetch("/api/logout", { method: "POST" });
+  location.reload();
+});
+searchEl.addEventListener("input", render);
+searchEl.addEventListener("keydown", (e) => {
+  if (e.key !== "Enter") return;
+  const first = mainEl.querySelector("a.card");
+  if (first) window.open(first.href, "_blank", "noopener");
+});
+
+load().catch(() => toast("加载清单失败，请刷新", true));

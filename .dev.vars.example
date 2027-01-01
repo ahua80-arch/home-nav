@@ -1,0 +1,5 @@
+# Copy to .dev.vars for local development. Never commit real values.
+# The Deploy to Cloudflare button prompts for both entries below;
+# both are required.
+LOGIN_PASSWORD=change-me
+AUTH_SECRET=change-me-to-a-long-random-string

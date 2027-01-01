@@ -1,0 +1,37 @@
+"use strict";
+const form = document.getElementById("login-form");
+const passwordEl = document.getElementById("password");
+const errorEl = document.getElementById("login-error");
+const submitBtn = document.getElementById("login-submit");
+
+// Match the app theme choice if this browser made one before.
+const mode = localStorage.getItem("home-nav-theme") || "auto";
+const dark =
+  mode === "dark" ||
+  (mode === "auto" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+document.documentElement.dataset.theme = dark ? "dark" : "light";
+
+form.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  errorEl.textContent = "";
+  submitBtn.disabled = true;
+  submitBtn.textContent = "登录中…";
+  try {
+    const res = await fetch("/api/login", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ password: passwordEl.value }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok) {
+      location.reload();
+      return;
+    }
+    errorEl.textContent = data.error || "登录失败";
+    passwordEl.select();
+  } catch {
+    errorEl.textContent = "网络错误，请重试";
+  }
+  submitBtn.disabled = false;
+  submitBtn.textContent = "登录";
+});
