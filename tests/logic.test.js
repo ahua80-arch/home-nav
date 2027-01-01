@@ -82,3 +82,25 @@ test("parseCookies", () => {
   });
   assert.deepEqual(parseCookies(null), {});
 });
+
+import { extractTitle, isPrivateHost } from "../src/logic.js";
+
+test("extractTitle", () => {
+  assert.equal(extractTitle("<html><head><title>Example Domain</title>"), "Example Domain");
+  assert.equal(extractTitle("<TITLE lang='zh'>  我的\n  主页 &amp; 导航 </TITLE>"), "我的 主页 & 导航");
+  assert.equal(extractTitle("<title>&#x4e2d;&#25991;标题</title>"), "中文标题");
+  assert.equal(extractTitle("<html><body>no title</body>"), "");
+  assert.equal(extractTitle(""), "");
+  assert.equal(extractTitle(null), "");
+  assert.equal(extractTitle(`<title>${"长".repeat(100)}</title>`).length, 60);
+});
+
+test("isPrivateHost", () => {
+  for (const h of ["localhost", "127.0.0.1", "10.0.0.5", "192.168.1.1", "172.16.0.1",
+                   "172.31.255.1", "169.254.169.254", "::1", "nas.local", "x.internal"]) {
+    assert.equal(isPrivateHost(h), true, h);
+  }
+  for (const h of ["example.com", "172.32.0.1", "8.8.8.8", "home-nav.shh-cloud.com"]) {
+    assert.equal(isPrivateHost(h), false, h);
+  }
+});

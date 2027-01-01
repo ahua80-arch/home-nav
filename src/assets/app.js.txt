@@ -331,15 +331,33 @@ document
   .addEventListener("click", () => linkDialog.close());
 
 linkSaveBtn.addEventListener("click", async () => {
-  const name = linkName.value.trim();
+  let name = linkName.value.trim();
   let url = linkUrl.value.trim();
-  if (!name) return toast("站点名不能为空", true);
   if (!url) return toast("站点地址不能为空", true);
   if (!/^https?:\/\//i.test(url)) url = "https://" + url;
+  let parsed;
   try {
-    new URL(url);
+    parsed = new URL(url);
   } catch {
     return toast("站点地址不合法", true);
+  }
+  if (!name) {
+    // Blank name: ask the Worker for the page <title>, fall back to host.
+    linkSaveBtn.disabled = true;
+    linkSaveBtn.textContent = "获取标题中…";
+    try {
+      const res = await fetch("/api/title", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ url }),
+      });
+      const data = await res.json().catch(() => ({}));
+      name = data.title || parsed.hostname;
+    } catch {
+      name = parsed.hostname;
+    }
+    linkSaveBtn.disabled = false;
+    linkSaveBtn.textContent = editingLinkId ? "保存修改" : "添加";
   }
   const fields = {
     name,

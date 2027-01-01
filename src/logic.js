@@ -144,3 +144,43 @@ export function parseCookies(header) {
 export async function hashIp(ip, secret) {
   return toHex(await sha256(`ip:${secret}:${ip}`)).slice(0, 32);
 }
+
+// Extract a page <title> from an HTML snippet: decode entities, collapse
+// whitespace, cap the length. Returns "" when there is no usable title.
+export function extractTitle(html) {
+  if (typeof html !== "string") return "";
+  const match = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+  if (!match) return "";
+  const decoded = match[1]
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCodePoint(parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_, dec) => String.fromCodePoint(Number(dec)))
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&amp;/gi, "&");
+  return decoded.replace(/\s+/g, " ").trim().slice(0, 60);
+}
+
+// Hostnames a title fetch must never chase (loopback / private / link-local
+// literals and mDNS names). Workers cannot reach the user's LAN anyway;
+// this is belt and braces against using the endpoint as a probe.
+export function isPrivateHost(hostname) {
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (host === "localhost" || host.endsWith(".local") || host.endsWith(".internal")) {
+    return true;
+  }
+  if (host === "::1" || host.startsWith("fe80:") || host.startsWith("fc") || host.startsWith("fd")) {
+    return host.includes(":");
+  }
+  const v4 = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (!v4) return false;
+  const [a, b] = [Number(v4[1]), Number(v4[2])];
+  return (
+    a === 0 || a === 10 || a === 127 ||
+    (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 168) ||
+    (a === 169 && b === 254)
+  );
+}

@@ -10,6 +10,8 @@ import {
   verifySession,
   parseCookies,
   hashIp,
+  extractTitle,
+  isPrivateHost,
 } from "./logic.js";
 import { assets, faviconSvg, loginPage, appPage, configErrorPage } from "./page.js";
 
@@ -123,6 +125,75 @@ async function handleLogin(request, env) {
   });
 }
 
+// Fetch a page's <title> so the add-site dialog can fill the name when the
+// user leaves it blank. Authenticated and same-origin only; reads at most
+// 128 KB and gives up after 6 seconds.
+async function handleTitle(request) {
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return json({ error: "请求格式不正确" }, 400);
+  }
+  let url;
+  try {
+    url = new URL(body?.url);
+  } catch {
+    return json({ error: "地址不合法" }, 400);
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") {
+    return json({ error: "只支持 http/https" }, 400);
+  }
+  if (isPrivateHost(url.hostname)) {
+    return json({ title: "" });
+  }
+  try {
+    const res = await fetch(url, {
+      redirect: "follow",
+      signal: AbortSignal.timeout(6000),
+      headers: {
+        "user-agent":
+          "Mozilla/5.0 (compatible; home-nav/1.0; +https://github.com/ahua80-arch/home-nav)",
+        accept: "text/html,application/xhtml+xml",
+      },
+    });
+    if (!res.ok || !res.body) return json({ title: "" });
+    const reader = res.body.getReader();
+    const chunks = [];
+    let total = 0;
+    while (total < 131072) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      total += value.length;
+    }
+    reader.cancel().catch(() => {});
+    const bytes = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk.subarray(0, total - offset), offset);
+      offset += chunk.length;
+      if (offset >= total) break;
+    }
+    // Charset from the header, else a <meta charset> sniff (GBK pages are
+    // common enough that UTF-8-only would garble their titles).
+    let charset = /charset=([\w-]+)/i.exec(res.headers.get("content-type") || "")?.[1];
+    if (!charset) {
+      const head = new TextDecoder("latin1").decode(bytes.subarray(0, 4096));
+      charset = /charset=["']?([\w-]+)/i.exec(head)?.[1];
+    }
+    let html;
+    try {
+      html = new TextDecoder(charset || "utf-8").decode(bytes);
+    } catch {
+      html = new TextDecoder("utf-8").decode(bytes);
+    }
+    return json({ title: extractTitle(html) });
+  } catch {
+    return json({ title: "" });
+  }
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -152,6 +223,11 @@ export default {
 
     if (path === "/") {
       return html(authed ? appPage() : loginPage());
+    }
+    if (path === "/api/title" && request.method === "POST") {
+      if (!authed) return json({ error: "未登录" }, 401);
+      if (!sameOrigin(request)) return json({ error: "请求来源不合法" }, 403);
+      return handleTitle(request);
     }
     if (path === "/api/state" && request.method === "GET") {
       if (!authed) return json({ error: "未登录" }, 401);

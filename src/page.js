@@ -90,7 +90,7 @@ export function appPage() {
 <dialog id="link-dialog" class="sheet">
   <h2 id="link-dialog-title">添加站点</h2>
   <div class="sheet-form">
-    <label>站点名<input id="link-name" type="text" placeholder="例如 EasyNode" maxlength="60"></label>
+    <label>站点名<input id="link-name" type="text" placeholder="留空自动获取网页标题" maxlength="60"></label>
     <label>地址<input id="link-url" type="url" placeholder="https://example.com"></label>
     <label>分组<select id="link-group"></select></label>
     <div class="sheet-checks">
