@@ -165,7 +165,7 @@ function groupMenuItems(group) {
   ];
 }
 
-function cardFor(link) {
+function cardFor(link, showPinnedTag = true) {
   const card = el("div", "card" + (link.enabled ? "" : " disabled"));
   const main = el("a", "card-main");
   main.href = link.url;
@@ -176,8 +176,12 @@ function cardFor(link) {
   main.append(avatar);
   const text = el("div", "card-text");
   const nameRow = el("div", "card-name");
-  nameRow.append(el("span", "card-name-text", link.name));
-  if (link.pinned) nameRow.append(el("span", "tag", "置顶"));
+  const nameText = el("span", "card-name-text", link.name);
+  nameText.title = link.name;
+  nameRow.append(nameText);
+  // No 置顶 tag inside the pinned section itself: it is redundant there and
+  // steals width from long (often auto-fetched) names.
+  if (link.pinned && showPinnedTag) nameRow.append(el("span", "tag", "置顶"));
   if (!link.enabled) nameRow.append(el("span", "tag", "已禁用"));
   text.append(nameRow, el("div", "card-host", hostOf(link.url)));
   main.append(text);
@@ -185,7 +189,7 @@ function cardFor(link) {
   return card;
 }
 
-function section(title, links, group) {
+function section(title, links, group, showPinnedTag = true) {
   const sec = el("section", "group");
   const heading = el("h2");
   heading.append(el("span", "", title), el("span", "count", String(links.length)));
@@ -194,7 +198,7 @@ function section(title, links, group) {
   }
   sec.append(heading);
   const grid = el("div", "grid");
-  for (const link of links) grid.append(cardFor(link));
+  for (const link of links) grid.append(cardFor(link, showPinnedTag));
   sec.append(grid);
   return sec;
 }
@@ -233,7 +237,7 @@ function render() {
     return;
   }
   const pinned = sortedLinks(state.links.filter((l) => l.pinned));
-  if (pinned.length) mainEl.append(section("置顶", pinned));
+  if (pinned.length) mainEl.append(section("置顶", pinned, null, false));
   for (const group of [...state.groups].sort((a, b) => a.sort - b.sort)) {
     const links = sortedLinks(
       state.links.filter((l) => !l.pinned && l.groupId === group.id),
