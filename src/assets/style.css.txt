@@ -396,3 +396,105 @@ a.card:hover {
   .hero { padding: 30px 0 22px; }
   .header-inner .brand-name { display: none; }
 }
+
+/* ⋯ menu + dialogs (mobile-style per-card actions) */
+.card { padding: 10px 8px 10px 14px; }
+.card:hover {
+  transform: translateY(-3px);
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  box-shadow: var(--shadow-hover);
+}
+.card::before { border-radius: inherit; }
+.card-main {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  flex: 1;
+  min-width: 0;
+  padding: 4px 0;
+}
+.menu-btn {
+  flex: none;
+  width: 34px;
+  height: 40px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--muted);
+  border-radius: 10px;
+}
+.menu-btn:hover { background: var(--surface-2); color: var(--text); }
+section.group h2 .menu-btn { width: 30px; height: 28px; font-size: 17px; }
+.menu {
+  position: fixed;
+  z-index: 50;
+  min-width: 148px;
+  padding: 6px;
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  backdrop-filter: blur(26px) saturate(210%);
+  -webkit-backdrop-filter: blur(26px) saturate(210%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), var(--shadow-hover);
+  animation: rise 0.16s ease both;
+}
+.menu button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 9px 12px;
+  border: none;
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border-radius: 9px;
+  font-size: 14px;
+}
+.menu button:hover { background: var(--surface-2); }
+.menu button.danger { color: var(--danger); }
+.panel-hint { color: var(--muted); font-size: 13px; margin: 14px 0 0; }
+dialog.sheet {
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: var(--surface);
+  color: var(--text);
+  backdrop-filter: blur(26px) saturate(210%);
+  -webkit-backdrop-filter: blur(26px) saturate(210%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), var(--shadow-hover);
+  padding: 24px;
+  width: min(400px, calc(100vw - 36px));
+}
+dialog.sheet::backdrop {
+  background: rgba(10, 12, 20, 0.38);
+  backdrop-filter: blur(4px);
+}
+dialog.sheet h2 { margin: 0 0 16px; font-size: 17px; }
+.sheet-form { display: grid; gap: 13px; }
+.sheet-form > label {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.sheet-form input[type="text"],
+.sheet-form input[type="url"],
+.sheet-form select { width: 100%; padding: 10px 12px; }
+.sheet-checks { display: flex; gap: 20px; }
+.sheet-checks label {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 14px;
+}
+.sheet-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 9px;
+  margin-top: 4px;
+}
+.sheet-actions button { padding: 9px 20px; border-radius: 11px; }

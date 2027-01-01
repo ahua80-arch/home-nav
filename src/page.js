@@ -57,7 +57,8 @@ export function appPage() {
     <span class="brand-name">主页导航</span>
     <div class="header-spacer"></div>
     <button id="theme-btn" type="button">跟随系统</button>
-    <button id="edit-btn" type="button">编辑</button>
+    <button id="add-btn" class="primary" type="button">＋ 添加</button>
+    <button id="edit-btn" type="button">管理</button>
     <button id="logout-btn" type="button">退出</button>
   </div>
 </header>
@@ -75,31 +76,43 @@ export function appPage() {
     </div>
   </div>
   <div id="edit-panel">
-    <h2>编辑清单</h2>
+    <h2>管理</h2>
     <div class="form-row">
-      <input id="link-name" type="text" placeholder="站点名" maxlength="60">
-      <input id="link-url" type="url" placeholder="https://example.com">
-      <select id="link-group"></select>
-      <label><input id="link-pinned" type="checkbox">置顶</label>
-      <label><input id="link-enabled" type="checkbox" checked>启用</label>
-      <button id="link-save" class="primary" type="button">添加站点</button>
-      <button id="link-cancel" type="button" style="display:none">取消</button>
-    </div>
-    <h3>分组</h3>
-    <div id="group-rows"></div>
-    <div class="form-row">
-      <input id="group-name" type="text" placeholder="新分组名" maxlength="40">
       <button id="group-add" type="button">添加分组</button>
-    </div>
-    <h3>导入 / 导出</h3>
-    <div class="form-row">
       <button id="export-btn" type="button">导出 JSON</button>
       <button id="import-btn" type="button">导入 JSON（替换当前清单）</button>
       <input id="import-file" type="file" accept="application/json,.json" hidden>
     </div>
+    <p class="panel-hint">单个站点的编辑、置顶、排序、删除，点卡片右边的 ⋯；分组改名和排序点分组标题旁的 ⋯。</p>
   </div>
   <div id="main"></div>
 </main>
+<dialog id="link-dialog" class="sheet">
+  <h2 id="link-dialog-title">添加站点</h2>
+  <div class="sheet-form">
+    <label>站点名<input id="link-name" type="text" placeholder="例如 EasyNode" maxlength="60"></label>
+    <label>地址<input id="link-url" type="url" placeholder="https://example.com"></label>
+    <label>分组<select id="link-group"></select></label>
+    <div class="sheet-checks">
+      <label><input id="link-pinned" type="checkbox">置顶</label>
+      <label><input id="link-enabled" type="checkbox" checked>启用</label>
+    </div>
+    <div class="sheet-actions">
+      <button id="link-cancel" type="button">取消</button>
+      <button id="link-save" class="primary" type="button">添加</button>
+    </div>
+  </div>
+</dialog>
+<dialog id="group-dialog" class="sheet">
+  <h2 id="group-dialog-title">添加分组</h2>
+  <div class="sheet-form">
+    <label>分组名<input id="group-name" type="text" placeholder="例如 自建服务" maxlength="40"></label>
+    <div class="sheet-actions">
+      <button id="group-cancel" type="button">取消</button>
+      <button id="group-save" class="primary" type="button">保存</button>
+    </div>
+  </div>
+</dialog>
 <div id="toast" role="status"></div>`,
     "/assets/app.js",
   );

@@ -18,8 +18,9 @@ themeBtn.addEventListener("click", () => {
 });
 
 let state = { version: 0, groups: [], links: [] };
-let editing = false;
+let managing = false; // management panel (groups / import / export) open
 let editingLinkId = null;
+let editingGroupId = null;
 
 const mainEl = document.getElementById("main");
 const searchEl = document.getElementById("search");
@@ -70,46 +71,126 @@ function sortedLinks(list) {
   return [...list].sort((a, b) => a.sort - b.sort);
 }
 
-function cardFor(link) {
-  const card = el(editing ? "div" : "a", "card" + (link.enabled ? "" : " disabled"));
-  if (!editing) {
-    card.href = link.url;
-    card.target = "_blank";
-    card.rel = "noopener noreferrer";
+// ---- ⋯ popup menu (mobile-style), one at a time, fixed-positioned ----
+let openMenuEl = null;
+function closeMenu() {
+  if (openMenuEl) openMenuEl.remove();
+  openMenuEl = null;
+}
+function openMenu(anchor, items) {
+  closeMenu();
+  const menu = el("div", "menu");
+  for (const item of items) {
+    const btn = el("button", item.danger ? "danger" : "", item.label);
+    btn.type = "button";
+    btn.addEventListener("click", () => {
+      closeMenu();
+      item.fn();
+    });
+    menu.append(btn);
   }
+  document.body.append(menu);
+  const rect = anchor.getBoundingClientRect();
+  const width = menu.offsetWidth;
+  const height = menu.offsetHeight;
+  menu.style.left = Math.max(8, rect.right - width) + "px";
+  menu.style.top =
+    (rect.bottom + height + 12 > window.innerHeight
+      ? rect.top - height - 6
+      : rect.bottom + 6) + "px";
+  openMenuEl = menu;
+}
+document.addEventListener("click", (e) => {
+  if (openMenuEl && !openMenuEl.contains(e.target)) closeMenu();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") closeMenu();
+});
+window.addEventListener("scroll", closeMenu, { passive: true });
+
+function menuButton(label, itemsFn) {
+  const btn = el("button", "menu-btn", "⋯");
+  btn.type = "button";
+  btn.title = label;
+  btn.setAttribute("aria-label", label);
+  btn.addEventListener("click", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (openMenuEl) closeMenu();
+    else openMenu(btn, itemsFn());
+  });
+  return btn;
+}
+
+function linkMenuItems(link) {
+  return [
+    { label: "编辑", fn: () => startEditLink(link) },
+    {
+      label: link.pinned ? "取消置顶" : "置顶",
+      fn: () => {
+        link.pinned = !link.pinned;
+        save(link.pinned ? "已置顶" : "已取消置顶");
+      },
+    },
+    {
+      label: link.enabled ? "禁用" : "启用",
+      fn: () => {
+        link.enabled = !link.enabled;
+        save(link.enabled ? "已启用" : "已禁用");
+      },
+    },
+    { label: "上移", fn: () => moveLink(link.id, -1) },
+    { label: "下移", fn: () => moveLink(link.id, 1) },
+    { label: "删除", danger: true, fn: () => deleteLink(link) },
+  ];
+}
+
+function groupMenuItems(group) {
+  return [
+    { label: "改名", fn: () => startEditGroup(group) },
+    { label: "上移", fn: () => moveGroup(group.id, -1) },
+    { label: "下移", fn: () => moveGroup(group.id, 1) },
+    {
+      label: "删除分组",
+      danger: true,
+      fn: () => {
+        if (!confirm(`删除分组「${group.name}」？组内站点会移到未分组。`)) return;
+        state.links.forEach((l) => {
+          if (l.groupId === group.id) l.groupId = null;
+        });
+        state.groups = state.groups.filter((g) => g.id !== group.id);
+        save("分组已删除");
+      },
+    },
+  ];
+}
+
+function cardFor(link) {
+  const card = el("div", "card" + (link.enabled ? "" : " disabled"));
+  const main = el("a", "card-main");
+  main.href = link.url;
+  main.target = "_blank";
+  main.rel = "noopener noreferrer";
   const avatar = el("div", "avatar", [...link.name][0].toUpperCase());
   avatar.style.background = avatarGradient(link.name);
-  card.append(avatar);
+  main.append(avatar);
   const text = el("div", "card-text");
   const nameRow = el("div", "card-name", link.name);
   if (link.pinned) nameRow.append(el("span", "tag", "置顶"));
   if (!link.enabled) nameRow.append(el("span", "tag", "已禁用"));
   text.append(nameRow, el("div", "card-host", hostOf(link.url)));
-  card.append(text);
-  if (editing) {
-    const actions = el("div", "card-actions");
-    const mk = (label, title, fn, cls) => {
-      const b = el("button", cls || "", label);
-      b.type = "button";
-      b.title = title;
-      b.addEventListener("click", fn);
-      return b;
-    };
-    actions.append(
-      mk("↑", "上移", () => moveLink(link.id, -1)),
-      mk("↓", "下移", () => moveLink(link.id, 1)),
-      mk("编辑", "编辑", () => startEditLink(link)),
-      mk("删除", "删除", () => deleteLink(link), "danger"),
-    );
-    card.append(actions);
-  }
+  main.append(text);
+  card.append(main, menuButton(`「${link.name}」的操作`, () => linkMenuItems(link)));
   return card;
 }
 
-function section(title, links) {
+function section(title, links, group) {
   const sec = el("section", "group");
   const heading = el("h2");
   heading.append(el("span", "", title), el("span", "count", String(links.length)));
+  if (group) {
+    heading.append(menuButton(`「${group.name}」分组操作`, () => groupMenuItems(group)));
+  }
   sec.append(heading);
   const grid = el("div", "grid");
   for (const link of links) grid.append(cardFor(link));
@@ -131,13 +212,15 @@ function render() {
     : dateText;
   mainEl.replaceChildren();
   const query = searchEl.value.trim().toLowerCase();
-  const visible = state.links.filter((l) => editing || l.enabled);
+  // Disabled links stay visible (dimmed) so their ⋯ menu can re-enable them;
+  // they only disappear while searching.
   if (query) {
     const hits = sortedLinks(
-      visible.filter(
+      state.links.filter(
         (l) =>
-          l.name.toLowerCase().includes(query) ||
-          hostOf(l.url).toLowerCase().includes(query),
+          l.enabled &&
+          (l.name.toLowerCase().includes(query) ||
+            hostOf(l.url).toLowerCase().includes(query)),
       ),
     );
     if (hits.length) mainEl.append(section("搜索结果", hits));
@@ -145,21 +228,20 @@ function render() {
     return;
   }
   if (!state.links.length) {
-    mainEl.append(
-      el("div", "empty", editing ? "还没有站点，在上方添加，或导入清单。" : "还没有站点，点「编辑」添加。"),
-    );
+    mainEl.append(el("div", "empty", "还没有站点，点右上角「添加」加一个。"));
     return;
   }
-  const pinned = sortedLinks(visible.filter((l) => l.pinned));
+  const pinned = sortedLinks(state.links.filter((l) => l.pinned));
   if (pinned.length) mainEl.append(section("置顶", pinned));
   for (const group of [...state.groups].sort((a, b) => a.sort - b.sort)) {
-    const links = sortedLinks(visible.filter((l) => !l.pinned && l.groupId === group.id));
-    if (links.length || editing) mainEl.append(section(group.name, links));
+    const links = sortedLinks(
+      state.links.filter((l) => !l.pinned && l.groupId === group.id),
+    );
+    mainEl.append(section(group.name, links, group));
   }
-  const ungrouped = sortedLinks(visible.filter((l) => !l.pinned && !l.groupId));
+  const ungrouped = sortedLinks(state.links.filter((l) => !l.pinned && !l.groupId));
   if (ungrouped.length) mainEl.append(section("未分组", ungrouped));
   renderGroupOptions();
-  renderGroupRows();
 }
 
 // ---- persistence: whole-state save with optimistic version check ----
@@ -202,14 +284,15 @@ async function load() {
   render();
 }
 
-// ---- link editing ----
+// ---- link dialog (add / edit) ----
+const linkDialog = document.getElementById("link-dialog");
+const linkDialogTitle = document.getElementById("link-dialog-title");
 const linkName = document.getElementById("link-name");
 const linkUrl = document.getElementById("link-url");
 const linkGroup = document.getElementById("link-group");
 const linkPinned = document.getElementById("link-pinned");
 const linkEnabled = document.getElementById("link-enabled");
 const linkSaveBtn = document.getElementById("link-save");
-const linkCancelBtn = document.getElementById("link-cancel");
 
 function renderGroupOptions() {
   const current = linkGroup.value;
@@ -225,31 +308,26 @@ function renderGroupOptions() {
   linkGroup.value = current;
 }
 
-function resetLinkForm() {
-  editingLinkId = null;
-  linkName.value = "";
-  linkUrl.value = "";
-  linkGroup.value = "";
-  linkPinned.checked = false;
-  linkEnabled.checked = true;
-  linkSaveBtn.textContent = "添加站点";
-  linkCancelBtn.style.display = "none";
-}
-
-function startEditLink(link) {
-  editingLinkId = link.id;
-  linkName.value = link.name;
-  linkUrl.value = link.url;
-  linkGroup.value = link.groupId || "";
-  linkPinned.checked = link.pinned;
-  linkEnabled.checked = link.enabled;
-  linkSaveBtn.textContent = "保存修改";
-  linkCancelBtn.style.display = "";
+function openLinkDialog(link) {
+  editingLinkId = link ? link.id : null;
+  linkDialogTitle.textContent = link ? "编辑站点" : "添加站点";
+  linkName.value = link ? link.name : "";
+  linkUrl.value = link ? link.url : "";
+  renderGroupOptions();
+  linkGroup.value = link?.groupId || "";
+  linkPinned.checked = link?.pinned ?? false;
+  linkEnabled.checked = link?.enabled ?? true;
+  linkSaveBtn.textContent = link ? "保存修改" : "添加";
+  linkDialog.showModal();
   linkName.focus();
-  editPanel.scrollIntoView({ behavior: "smooth", block: "start" });
 }
-
-linkCancelBtn.addEventListener("click", resetLinkForm);
+function startEditLink(link) {
+  openLinkDialog(link);
+}
+document.getElementById("add-btn").addEventListener("click", () => openLinkDialog(null));
+document
+  .getElementById("link-cancel")
+  .addEventListener("click", () => linkDialog.close());
 
 linkSaveBtn.addEventListener("click", async () => {
   const name = linkName.value.trim();
@@ -275,7 +353,7 @@ linkSaveBtn.addEventListener("click", async () => {
   } else {
     state.links.push({ id: newId(), sort: state.links.length, ...fields });
   }
-  if (await save(editingLinkId ? "站点已更新" : "站点已添加")) resetLinkForm();
+  if (await save(editingLinkId ? "站点已更新" : "站点已添加")) linkDialog.close();
 });
 
 function moveLink(id, delta) {
@@ -292,72 +370,52 @@ function moveLink(id, delta) {
 function deleteLink(link) {
   if (!confirm(`删除站点「${link.name}」？`)) return;
   state.links = state.links.filter((l) => l.id !== link.id);
-  if (editingLinkId === link.id) resetLinkForm();
   save("站点已删除");
 }
 
-// ---- group editing ----
-const groupName = document.getElementById("group-name");
-const groupRows = document.getElementById("group-rows");
+// ---- group dialog (add / rename) ----
+const groupDialog = document.getElementById("group-dialog");
+const groupDialogTitle = document.getElementById("group-dialog-title");
+const groupNameInput = document.getElementById("group-name");
 
-function renderGroupRows() {
-  if (!editing) return;
-  groupRows.replaceChildren();
-  const ordered = [...state.groups].sort((a, b) => a.sort - b.sort);
-  ordered.forEach((group, idx) => {
-    const row = el("div", "group-row");
-    const input = el("input");
-    input.type = "text";
-    input.value = group.name;
-    input.maxLength = 40;
-    const count = state.links.filter((l) => l.groupId === group.id).length;
-    const mk = (label, fn, cls) => {
-      const b = el("button", cls || "", label);
-      b.type = "button";
-      b.addEventListener("click", fn);
-      return b;
-    };
-    row.append(
-      input,
-      el("span", "count", `${count} 个站点`),
-      mk("改名", () => {
-        const name = input.value.trim();
-        if (!name) return toast("分组名不能为空", true);
-        group.name = name;
-        save("分组已改名");
-      }),
-      mk("↑", () => moveGroup(idx, -1)),
-      mk("↓", () => moveGroup(idx, 1)),
-      mk("删除", () => {
-        if (!confirm(`删除分组「${group.name}」？组内站点会移到未分组。`)) return;
-        state.links.forEach((l) => {
-          if (l.groupId === group.id) l.groupId = null;
-        });
-        state.groups = state.groups.filter((g) => g.id !== group.id);
-        save("分组已删除");
-      }, "danger"),
-    );
-    groupRows.append(row);
-  });
+function openGroupDialog(group) {
+  editingGroupId = group ? group.id : null;
+  groupDialogTitle.textContent = group ? "分组改名" : "添加分组";
+  groupNameInput.value = group ? group.name : "";
+  groupDialog.showModal();
+  groupNameInput.focus();
 }
+function startEditGroup(group) {
+  openGroupDialog(group);
+}
+document
+  .getElementById("group-add")
+  .addEventListener("click", () => openGroupDialog(null));
+document
+  .getElementById("group-cancel")
+  .addEventListener("click", () => groupDialog.close());
+document.getElementById("group-save").addEventListener("click", async () => {
+  const name = groupNameInput.value.trim();
+  if (!name) return toast("分组名不能为空", true);
+  if (editingGroupId) {
+    const group = state.groups.find((g) => g.id === editingGroupId);
+    if (group) group.name = name;
+  } else {
+    state.groups.push({ id: newId(), name, sort: state.groups.length });
+  }
+  if (await save(editingGroupId ? "分组已改名" : "分组已添加")) groupDialog.close();
+});
 
-function moveGroup(idx, delta) {
+function moveGroup(id, delta) {
   const ordered = [...state.groups].sort((a, b) => a.sort - b.sort);
+  const idx = ordered.findIndex((g) => g.id === id);
   const swap = idx + delta;
-  if (swap < 0 || swap >= ordered.length) return;
+  if (idx < 0 || swap < 0 || swap >= ordered.length) return;
   [ordered[idx], ordered[swap]] = [ordered[swap], ordered[idx]];
   ordered.forEach((g, i) => (g.sort = i));
   state.groups = ordered;
   save("分组顺序已保存");
 }
-
-document.getElementById("group-add").addEventListener("click", () => {
-  const name = groupName.value.trim();
-  if (!name) return toast("分组名不能为空", true);
-  state.groups.push({ id: newId(), name, sort: state.groups.length });
-  groupName.value = "";
-  save("分组已添加");
-});
 
 // ---- import / export ----
 document.getElementById("export-btn").addEventListener("click", () => {
@@ -401,11 +459,9 @@ importFile.addEventListener("change", async () => {
 
 // ---- header actions ----
 editBtn.addEventListener("click", () => {
-  editing = !editing;
-  editBtn.textContent = editing ? "完成" : "编辑";
-  editPanel.classList.toggle("open", editing);
-  if (!editing) resetLinkForm();
-  render();
+  managing = !managing;
+  editBtn.textContent = managing ? "完成" : "管理";
+  editPanel.classList.toggle("open", managing);
 });
 document.getElementById("logout-btn").addEventListener("click", async () => {
   await fetch("/api/logout", { method: "POST" });
@@ -414,7 +470,7 @@ document.getElementById("logout-btn").addEventListener("click", async () => {
 searchEl.addEventListener("input", render);
 searchEl.addEventListener("keydown", (e) => {
   if (e.key !== "Enter") return;
-  const first = mainEl.querySelector("a.card");
+  const first = mainEl.querySelector("a.card-main");
   if (first) window.open(first.href, "_blank", "noopener");
 });
 
