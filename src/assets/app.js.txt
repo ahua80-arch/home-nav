@@ -175,7 +175,8 @@ function cardFor(link) {
   avatar.style.background = avatarGradient(link.name);
   main.append(avatar);
   const text = el("div", "card-text");
-  const nameRow = el("div", "card-name", link.name);
+  const nameRow = el("div", "card-name");
+  nameRow.append(el("span", "card-name-text", link.name));
   if (link.pinned) nameRow.append(el("span", "tag", "置顶"));
   if (!link.enabled) nameRow.append(el("span", "tag", "已禁用"));
   text.append(nameRow, el("div", "card-host", hostOf(link.url)));

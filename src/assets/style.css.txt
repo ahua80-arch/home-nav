@@ -498,3 +498,12 @@ dialog.sheet h2 { margin: 0 0 16px; font-size: 17px; }
   margin-top: 4px;
 }
 .sheet-actions button { padding: 9px 20px; border-radius: 11px; }
+
+/* Name truncates, tags never do. */
+.card-name { display: flex; align-items: center; gap: 7px; }
+.card-name-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.card-name .tag { flex: none; margin-left: 0; }
